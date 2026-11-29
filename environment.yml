@@ -1,4 +1,4 @@
-name: deep-learning-ex-2
+name: deep-learning
 channels:
   - conda-forge
 dependencies:
@@ -8,3 +8,4 @@ dependencies:
   - pip
   - python=3.12
   - scikit-image
+  - pytorch-cpu

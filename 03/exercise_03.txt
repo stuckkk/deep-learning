@@ -1,0 +1,209 @@
+Sebastian Bordt
+
+Deep Learning
+Exercise 3 – Optimization and Normalization
+Release date: November 11, 2026
+
+1
+
+Pen and Paper
+
+1.1
+
+Bias Correction in Adam
+
+In the lecture, we introduced the Adam optimizer. Let gt = ∇w LB (wt ) denote the minibatch gradient
+at step t. Adam keeps two exponential moving averages: mt averages the gradients (as in momentum),
+and vt averages the element-wise squared gradients (as in RMSprop). Both start at zero, m0 = v0 = 0,
+and are updated as
+mt+1 = β1 mt + (1 − β1 ) gt ,
+vt+1 = β2 vt + (1 − β2 ) gt ⊙ gt .
+The parameters are then updated with the mean gradient divided (element-wise) by the root of the mean
+squared gradient,
+wt+1 = wt − η √
+
+m̂t+1
+v̂t+1 + ϵ
+
+,
+
+where
+
+m̂t+1 =
+
+mt+1
+,
+1 − β1t+1
+
+v̂t+1 =
+
+vt+1
+.
+1 − β2t+1
+
+The hats denote the bias-corrected moving averages. Below, we use the values β1 = 0.9, β2 = 0.999 and
+ϵ = 10−8 .
+In this exercise, we derive the correction factor 1 − β2t and work out what it does to the update step. The
+derivation of 1 − β1t is analogous.
+a) Unroll the recursion for vt : compute v1 , v2 and v3 , and then write vt directly as a weighted sum
+of the squared gradients g0 ⊙ g0 , . . . , gt−1 ⊙ gt−1 .
+t
+
+1−q
+j
+b) Compute the sum of the weights in this weighted sum. You can use that ∑t−1
+j=0 q = 1−q for q ≠ 1.
+For β2 = 0.999, how large is the sum for t = 1, t = 10, t = 100 and t = 1000? Is vt a weighted average
+of the past squared gradients?
+
+c) Now suppose that the distribution of the squared gradient does not change over time, i.e., E[gi ⊙gi ] =
+E[g ⊙ g] for all i. Compute E[vt ] and E[v̂t ]. What does this tell you about the correction factor
+1 − β2t ?
+d) To see what the correction does to the update step, consider the idealized case of a constant gradient
+with nonzero
+entries, gi = g for all i, and ignore ϵ. Compute the√step of Adam with bias correction,
+√
+t
+t
+η m̂ / v̂ , and the step of Adam without bias correction, η mt / vt (root and division are elementwise). By which factor do the two steps differ? Evaluate this factor for β1 = 0.9, β2 = 0.999 and
+t ∈ {1, 10, 100, 1000}.
+e) Both biases vanish as t → ∞. After how many updates does β1t , respectively β2t , fall below 0.01?
+Which of the two biases affects the update more, and in which direction?
+
+2
+
+Coding
+
+2.1
+
+Batch Norm in EDF
+
+In exercise 2, the Sigmoid MLP with 6 hidden layers of 64 neurons did not train with learning rate 1.0:
+the validation error stayed at 89.7%, the error of a constant prediction. In this exercise, we implement
+batch normalization in EDF and then show that this network can be trained successfully with batch
+normalization. By now, you should be able to derive the backward pass of a batch normalization layer
+yourself. However, to save you this work, we provide you all the derivatives below.
+Let xb,c be the input of the batch normalization node, where b = 1, . . . , B indexes the examples of the
+minibatch and c the neurons of the layer. As in the lecture, the node computes the mean and the variance
+of every neuron over the minibatch,
+µc =
+
+1 B
+∑ xb,c ,
+B b=1
+
+σc2 =
+
+1 B
+2
+∑ (xb,c − µc ) ,
+B b=1
+
+normalizes the input, and applies a learnable scale γc and shift βc ,
+xb,c − µc
+,
+x̂b,c = √
+σc2 + ϵ
+
+yb,c = γc x̂b,c + βc ,
+
+with ϵ = 10−5 and the initial values γc = 1 and βc = 0. These formulas are used during training. During
+evaluation, the node normalizes with running averages µ̄c and σ̄c2 instead of µc and σc2 . The running
+averages start at µ̄c = 0 and σ̄c2 = 1 and are updated in every forward pass during training,
+σ̄c2 ← ρ σ̄c2 + (1 − ρ) σc2 ,
+
+µ̄c ← ρ µ̄c + (1 − ρ) µc ,
+
+with ρ = 0.9. They are not updated by gradient descent.
+In the backward pass, the node receives the gradient of the loss with respect to its output, gb,c = ∂L/∂yb,c .
+The gradients with respect to the parameters are
+B
+∂L
+= ∑ gb,c x̂b,c ,
+∂γc b=1
+
+B
+∂L
+= ∑ gb,c .
+∂βc b=1
+
+With ĝb,c = γc gb,c , the gradient with respect to the input is
+1 B
+∂L
+1
+1 B
+(ĝb,c −
+=√
+∑ ĝb′ ,c − x̂b,c
+∑ ĝb′ ,c x̂b′ ,c ).
+∂xb,c
+B b′ =1
+B b′ =1
+σc2 + ϵ
+The first term is the gradient that we would get if µc and σc2 were constants. The other two terms arise
+because µc and σc2 depend on all inputs of the neuron: the second term comes from the mean and the
+third from the variance.
+We work in ex 03 image classification.ipynb. The MLP class in mlp.py inserts the batch normalization
+node between the affine layer and the activation function of every hidden layer, so that a hidden layer
+computes
+activation(BatchNorm(Wh + b)).
+With batch normalization, we need to know whether the network is trained or evaluated (because of the
+running averages). We use the global variable edf.training for this, which train and test() sets to
+True before the training epoch and to False before the validation pass. Throughout this exercise, we use
+the network from exercise 2: Sigmoid activation, 6 hidden layers of 64 neurons, learning rate 1.0, batch
+size 64 and 10 epochs of training.
+a) Train the network without batch normalization and confirm that it does not train.
+b) Draw the computational graph of the MLP with batch normalization for two hidden layers. Include
+the parameters of the batch normalization nodes.
+2
+
+c) Implement the BatchNorm class. Note that addgrad() of an edf.Parameter sums the gradient over
+the minibatch, as for the weights of an Affine node.
+Can you implement the class with vectorized NumPy operations only, that is, without any for loops?
+Hint: You can use np.mean(), np.var() and broadcasting across the examples of the minibatch.
+d) Check your backward pass with numerical differentiation, as for the activation functions in exercise
+2: check gradients() compares the gradients of your backward() function with the symmetric
+difference quotient. The maximal errors should be below 10−3 .
+e) Train the network again, now with batch normalization, and plot the training and validation errors
+of both runs. Does it train?
+f ) Now we investigate what batch normalization does inside the network. We provide you with the
+function plot activations and gradients() that plots, for every hidden layer, a histogram of the
+activations and the norm of the gradient of the loss with respect to the activations (divided by the
+square root of the number of neurons). Call this function on 1000 training images for a freshly
+initialized network without batch normalization and for the trained network of task a). Describe
+what you see. Why can the network not learn?
+g) Perform the visualization from f) for the network with batch normalization, again for a freshly
+initialized network and for the trained network of task e). What has changed?
+h) In the lecture, we said that a normalization layer produces outputs with zero mean and unit variance.
+Is this what you see in the activation histograms of the network with batch normalization? If not,
+why?
+
+2.2
+
+Introduction to PyTorch
+
+For this exercise, we build on what we learned in the previous exercises, but now we implement everything
+in PyTorch, which computes the gradients for us. Our goal is to replicate the performance of our EDF
+network on MNIST and then to surpass it. We work in ex 03 pytorch.ipynb. Install PyTorch in your
+Python environment first (see pytorch.org). If you are new to PyTorch, have a look at the official tutorials.
+a) Implement a simple MLP in PyTorch. As in exercise 2, the network has two hidden layers of 128
+neurons with ReLU activations.
+b) Implement the training loop and train the MLP for 10 epochs with SGD and learning rate 0.5. We
+hold out 10K of the training images as a validation set, which we use to choose hyperparameters;
+the test set is only used at the very end. How does the validation error compare with the error of
+your EDF network?
+c) Find a good learning rate for SGD and for Adam: train the MLP for the learning rates given in
+the notebook and plot the validation error against the learning rate. Which learning rate do you
+choose for each optimizer?
+d) Add batch normalization and layer normalization to the MLP. Train the MLP without normalization
+and with each of the two, with SGD and the learning rate 2. What do you observe?
+e) Add residual connections to the MLP and train a network with 20 hidden layers, with and without
+them. What do you observe?
+f ) Finally, we combine all components. Add dropout to the MLP and train an MLP with three hidden
+layers of 512 neurons, batch normalization and dropout (probability 0.2) with AdamW (learning
+rate 10−3 , weight decay 0.01) and a cosine learning rate schedule. You should reach a validation
+error of roughly 1.5%. At the very end, evaluate the model on the test set.
+
+3
+
+
